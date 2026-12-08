@@ -280,3 +280,22 @@ ul.needs li { padding: 3px 0; }
 .fit.alert { color: var(--red); }
 .row.bare { padding-left: 0; padding-right: 0; }
 .linklike { background: none; border: 0; padding: 0; color: var(--green); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* ---------- Suivi du bilan et photos ---------- */
+.followup { background: var(--green-soft); border-radius: var(--radius); padding: 12px; margin-top: 14px; }
+.trend-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.trend-row:first-of-type { border-top: 0; }
+.trend-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.trend-btns button {
+  border: 1px solid var(--line); background: var(--card); color: var(--text);
+  border-radius: 10px; padding: 8px 2px; font: inherit; font-size: 0.78rem; cursor: pointer;
+}
+.trend-btns button.sel { border-color: var(--green); background: var(--green); color: #fff; }
+.photo-ref { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.photo-ref img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; flex: none; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; display: block; margin: 4px 0 6px; }
+.compare select { width: 100%; }
+.strip { display: flex; gap: 10px; overflow-x: auto; padding: 12px 0 2px; }
+.strip a { flex: none; width: 84px; text-decoration: none; text-align: center; }
+.strip img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 4px; }
