@@ -1,4 +1,7 @@
 import { db, BUCKET } from './supabase';
+import { resizeImage } from './image';
+import { EMPTY_SUIVI } from './suivi';
+import type { Suivi } from './suivi';
 import { careInfo, today } from './care';
 import { describeChange, planChange } from './diagnostic';
 import type { Action, Kind } from './diagnostic';
@@ -36,7 +39,8 @@ export async function addBilan(
   health: number,
   note: string,
   soil: string | null,
-  symptoms: string[]
+  symptoms: string[],
+  photoPath: string | null = null
 ): Promise<void> {
   const day = today();
   const ins = await db()
@@ -49,8 +53,17 @@ export async function addBilan(
       note: note.trim() || null,
       soil,
       symptoms: symptoms.length ? symptoms : null,
+      ...(photoPath ? { photo_path: photoPath } : {}),
     });
   if (ins.error) {
+    if (photoPath) {
+      await db().storage.from(BUCKET).remove([photoPath]); // pas de photo orpheline
+      if (/photo_path/.test(ins.error.message)) {
+        throw new Error(
+          "La base n'est pas à jour pour les photos : lance supabase/plantes_suivi.sql dans le SQL Editor de Supabase, puis réessaie."
+        );
+      }
+    }
     if (/symptoms|soil/.test(ins.error.message)) {
       throw new Error(
         "La base n'est pas à jour : lance supabase/plantes_bilan.sql dans le SQL Editor de Supabase, puis réessaie."
@@ -181,6 +194,62 @@ export function isMissingSpots(e: unknown): boolean {
 export const SPOTS_HINT =
   "Les emplacements ne sont pas encore activés : lance supabase/plantes_emplacements.sql dans le SQL Editor de Supabase.";
 
+/** Redimensionne et envoie la photo d'un bilan ; renvoie son chemin dans le bucket. */
+export async function uploadBilanPhoto(plantId: string, file: File): Promise<string> {
+  const blob = await resizeImage(file);
+  const path = `${plantId}/bilan-${Date.now()}.jpg`;
+  const up = await db().storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg' });
+  if (up.error) throw up.error;
+  return path;
+}
+
+/**
+ * Ce qu'il faut savoir du passé pour faire un bilan : dernier bilan, ajustements depuis, photos.
+ * Les erreurs (colonne photo pas encore créée…) sont absorbées : le bilan marche sans ces extras.
+ */
+export async function loadSuivi(plantId: string): Promise<Suivi> {
+  const lastQ = await db()
+    .from('plantes_logs')
+    .select('*')
+    .eq('plant_id', plantId)
+    .eq('care_type', 'bilan')
+    .not('health', 'is', null)
+    .order('done_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(1);
+  const last = lastQ.error ? null : ((lastQ.data?.[0] as Log | undefined) ?? null);
+
+  let adjustments: Log[] = [];
+  if (last) {
+    const adjQ = await db()
+      .from('plantes_logs')
+      .select('*')
+      .eq('plant_id', plantId)
+      .eq('care_type', 'ajustement')
+      .gte('done_on', last.done_on)
+      .order('done_on', { ascending: false })
+      .order('created_at', { ascending: false });
+    if (!adjQ.error) adjustments = (adjQ.data ?? []) as Log[];
+  }
+
+  const photos = await loadBilanPhotos(plantId);
+  return { ...EMPTY_SUIVI, last, adjustments, photos };
+}
+
+/** Bilans avec photo, du plus récent au plus ancien (liste vide si la colonne n'existe pas encore). */
+export async function loadBilanPhotos(plantId: string): Promise<Log[]> {
+  const q = await db()
+    .from('plantes_logs')
+    .select('*')
+    .eq('plant_id', plantId)
+    .eq('care_type', 'bilan')
+    .not('photo_path', 'is', null)
+    .order('done_on', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(100);
+  return q.error ? [] : ((q.data ?? []) as Log[]);
+}
+
 export async function loadPlant(id: string): Promise<{ plant: Plant; tasks: Task[]; logs: Log[] }> {
   const [p, t, l] = await Promise.all([
     db().from('plantes_plants').select('*').eq('id', id).single(),
@@ -200,9 +269,9 @@ export async function loadPlant(id: string): Promise<{ plant: Plant; tasks: Task
 }
 
 export async function deletePlant(plant: Plant): Promise<void> {
-  if (plant.photo_path) {
-    await db().storage.from(BUCKET).remove([plant.photo_path]);
-  }
+  const paths = (await loadBilanPhotos(plant.id)).map((l) => l.photo_path).filter((x): x is string => !!x);
+  if (plant.photo_path) paths.push(plant.photo_path);
+  if (paths.length > 0) await db().storage.from(BUCKET).remove(paths);
   const { error } = await db().from('plantes_plants').delete().eq('id', plant.id);
   if (error) throw error;
 }
