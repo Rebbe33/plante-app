@@ -1,18 +1,28 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdviceCard from '@/components/AdviceCard';
-import { addBilan, applyActions, errMsg } from '@/lib/api';
+import { addBilan, applyActions, errMsg, loadSuivi, uploadBilanPhoto } from '@/lib/api';
 import { evaluateSpot, needsFor } from '@/lib/besoins';
 import { HEALTH } from '@/lib/care';
-import { SOILS, SYMPTOM_GROUPS, buildAdvice, plantKind } from '@/lib/diagnostic';
+import { SOILS, SYMPTOM_GROUPS, buildAdvice, plantKind, symptomLabel } from '@/lib/diagnostic';
 import type { Advice, Soil } from '@/lib/diagnostic';
 import { CATEGORIES } from '@/lib/species';
+import { photoUrl } from '@/lib/supabase';
+import { EMPTY_SUIVI, TRENDS, daysSince, mergeAdvice, resolveSymptoms, trackedSymptoms } from '@/lib/suivi';
+import type { Suivi, Trend } from '@/lib/suivi';
 import type { Plant, Spot, Task } from '@/lib/types';
+
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+}
 
 /**
  * Questionnaire de bilan + conseils qui en découlent.
  * Utilisé sur la fiche plante et sur l'écran « Aujourd'hui ».
+ * - suivi des symptômes déjà notés au bilan précédent (disparu / mieux / pareil / pire)
+ * - photo facultative pour comparer l'évolution
  * - onChanged : appelé après chaque écriture (bilan enregistré, ajustement appliqué)
  * - onClose   : si fourni, un bouton « Fermer » apparaît (sous le formulaire et sous les conseils)
  */
@@ -38,7 +48,43 @@ export default function BilanForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // passé de la plante : dernier bilan, ajustements depuis, photos
+  const [suivi, setSuivi] = useState<Suivi>(EMPTY_SUIVI);
+  const [tracked, setTracked] = useState<Record<string, Trend>>({});
+  // photo du bilan en cours
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+
   const kind = useMemo(() => plantKind(plant.species, plant.name), [plant.species, plant.name]);
+
+  useEffect(() => {
+    let alive = true;
+    loadSuivi(plant.id)
+      .then((s) => {
+        if (!alive) return;
+        setSuivi(s);
+        // par défaut : « pareil », pour ne pas avoir à re-noter ce qui n'a pas changé
+        setTracked(Object.fromEntries(trackedSymptoms(s).map((c) => [c, 'same' as Trend])));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [plant.id]);
+
+  useEffect(() => {
+    if (!file) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const trackedCodes = useMemo(() => trackedSymptoms(suivi), [suivi]);
+  const lastAdjust = suivi.adjustments[0] ?? null;
+  const lastPhoto = suivi.photos[0] ?? null;
 
   const toggle = (code: string) =>
     setSymptoms((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
@@ -52,8 +98,13 @@ export default function BilanForm({
       const placement = spot
         ? { spotName: spot.name, issues: evaluateSpot(needsFor(plant.species, plant.name), spot).issues }
         : null;
-      const list = buildAdvice({ health, soil, symptoms, kind, tasks, placement });
-      await addBilan(plant.id, health, note, soil, symptoms);
+      const r = resolveSymptoms({ ticked: symptoms, tracked, suivi });
+      const list = mergeAdvice(
+        buildAdvice({ health, soil, symptoms: r.forAdvice, kind, tasks, placement }),
+        r.cards
+      );
+      const photoPath = file ? await uploadBilanPhoto(plant.id, file) : null;
+      await addBilan(plant.id, health, note, soil, r.present, photoPath);
       setAdvice(list);
       setApplied([]);
       await onChanged?.();
@@ -87,8 +138,8 @@ export default function BilanForm({
           {kind
             ? `Conseils adaptés au type « ${CATEGORIES[kind]?.label ?? kind} », déduit de l'espèce. `
             : "Type de plante non reconnu : conseils généraux (renseigne l'espèce dans « Modifier » pour des conseils plus précis). "}
-          Ce sont des suggestions : rien ne change sans ton accord. Après un ajustement, laisse 2 à 3 semaines à la
-          plante avant de réajuster.
+          Ce sont des suggestions : rien ne change sans ton accord. Après un ajustement, laisse 2 à 4 semaines à la
+          plante avant de réajuster : l&apos;appli s&apos;en souvient au prochain bilan.
         </p>
         {advice.map((a) => (
           <AdviceCard
@@ -109,6 +160,7 @@ export default function BilanForm({
             setSoil(null);
             setSymptoms([]);
             setNote('');
+            setFile(null);
             onClose?.();
           }}
         >
@@ -131,6 +183,37 @@ export default function BilanForm({
         ))}
       </div>
 
+      {trackedCodes.length > 0 && suivi.last && (
+        <div className="followup">
+          <div className="q-title" style={{ marginTop: 0 }}>
+            Depuis le dernier bilan <span className="muted">({shortDate(suivi.last.done_on)})</span>
+          </div>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            {lastAdjust
+              ? `Le programme a été ajusté le ${shortDate(lastAdjust.done_on)} (il y a ${daysSince(lastAdjust.done_on)} j). `
+              : "Le programme n'a pas été modifié depuis. "}
+            Pour chaque point déjà noté, dis où il en est : inutile de le re-cocher plus bas.
+          </p>
+          {trackedCodes.map((code) => (
+            <div className="trend-row" key={code}>
+              <div className="small">{symptomLabel(code)}</div>
+              <div className="trend-btns">
+                {TRENDS.map((t) => (
+                  <button
+                    key={t.value}
+                    type="button"
+                    className={tracked[code] === t.value ? 'sel' : ''}
+                    onClick={() => setTracked((prev) => ({ ...prev, [code]: t.value }))}
+                  >
+                    {t.emoji} {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="q-title">
         Terre au toucher <span className="muted">(enfonce un doigt à 3 cm)</span>
       </div>
@@ -149,25 +232,54 @@ export default function BilanForm({
       </div>
 
       <p className="small muted" style={{ marginBottom: 0 }}>
-        Coche seulement ce que tu vois vraiment. Si tout va bien, ne coche rien.
+        {trackedCodes.length > 0 ? 'Coche seulement ce qui est nouveau. ' : 'Coche seulement ce que tu vois vraiment. '}
+        Si tout va bien, ne coche rien.
       </p>
-      {SYMPTOM_GROUPS.map((g) => (
-        <div key={g.title}>
-          <div className="q-title">{g.title}</div>
-          <div className="chips">
-            {g.items.map((i) => (
-              <button
-                key={i.code}
-                type="button"
-                className={`chip ${symptoms.includes(i.code) ? 'active' : ''}`}
-                onClick={() => toggle(i.code)}
-              >
-                {i.label}
-              </button>
-            ))}
+      {SYMPTOM_GROUPS.map((g) => {
+        const items = g.items.filter((i) => !trackedCodes.includes(i.code));
+        if (items.length === 0) return null;
+        return (
+          <div key={g.title}>
+            <div className="q-title">{g.title}</div>
+            <div className="chips">
+              {items.map((i) => (
+                <button
+                  key={i.code}
+                  type="button"
+                  className={`chip ${symptoms.includes(i.code) ? 'active' : ''}`}
+                  onClick={() => toggle(i.code)}
+                >
+                  {i.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="q-title">
+        Photo <span className="muted">(facultative, pour voir les progrès)</span>
+      </div>
+      {lastPhoto?.photo_path && !file && (
+        <div className="photo-ref">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photoUrl(lastPhoto.photo_path) ?? ''} alt="Dernière photo" />
+          <div className="small muted">
+            Dernière photo : {shortDate(lastPhoto.done_on)}. Essaie de la reprendre du même angle et à la même
+            distance.
           </div>
         </div>
-      ))}
+      )}
+      {preview && (
+        <div className="photo-ref">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="Nouvelle photo" />
+          <button type="button" className="btn sm" onClick={() => setFile(null)}>
+            Retirer la photo
+          </button>
+        </div>
+      )}
+      <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
 
       <label className="field" style={{ marginTop: 14 }}>
         Autre observation (nouvelle pousse, fleur…)
@@ -175,7 +287,7 @@ export default function BilanForm({
       </label>
       <div className="btn-row">
         <button className="btn primary" disabled={busy || health === null} onClick={save}>
-          Enregistrer le bilan
+          {busy ? 'Enregistrement…' : 'Enregistrer le bilan'}
         </button>
         {onClose && (
           <button className="btn" disabled={busy} onClick={onClose}>
