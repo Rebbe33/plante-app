@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import BilanForm from '@/components/BilanForm';
 import Conditions from '@/components/Conditions';
+import Evolution from '@/components/Evolution';
 import PlantPhoto from '@/components/PlantPhoto';
 import { HEALTH, careInfo, dueLabel, effectiveFreq, fmtDate, lateBy, nextDue } from '@/lib/care';
 import { deletePlant, errMsg, loadPlant, loadSpots, markDone, setArchived } from '@/lib/api';
@@ -147,6 +148,8 @@ export default function PlantPage() {
       )}
       <BilanForm plant={plant} tasks={tasks} spots={spots} onChanged={load} />
 
+      <Evolution plantId={plant.id} refreshKey={logs[0]?.id ?? ''} />
+
       <h2>Historique</h2>
       <div className="card flush">
         {logs.length === 0 && <div className="row muted">Rien pour l&apos;instant.</div>}
@@ -163,6 +166,7 @@ export default function PlantPage() {
                 {l.symptoms && l.symptoms.length > 0 && (
                   <span className="muted"> · {l.symptoms.map(symptomLabel).join(', ')}</span>
                 )}
+                {l.photo_path && <span className="muted"> · 📸</span>}
                 {l.note && <span className="muted"> · {l.note}</span>}
               </span>
             </div>
