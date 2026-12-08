@@ -59,5 +59,7 @@ export type Log = {
   note: string | null;
   soil: string | null;
   symptoms: string[] | null;
+  /** photo du bilan (ajouté par supabase/plantes_suivi.sql) */
+  photo_path?: string | null;
   created_at: string;
 };
