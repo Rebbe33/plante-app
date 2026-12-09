@@ -77,6 +77,22 @@ export async function addBilan(
     .eq('plant_id', plantId)
     .eq('care_type', 'bilan');
   if (upd.error) throw upd.error;
+
+  // La photo du bilan devient la photo de la plante. Sans gravité si ça échoue : le bilan est déjà enregistré.
+  if (photoPath) {
+    try {
+      const cur = await db().from('plantes_plants').select('photo_path').eq('id', plantId).single();
+      const old = (cur.data?.photo_path as string | null | undefined) ?? null;
+      const set = await db().from('plantes_plants').update({ photo_path: photoPath }).eq('id', plantId);
+      if (!set.error && old && old !== photoPath) {
+        // l'ancienne photo n'est supprimée que si elle n'appartient pas à un bilan (sinon elle sert à la comparaison)
+        const used = await db().from('plantes_logs').select('id').eq('photo_path', old).limit(1);
+        if (!used.error && (used.data ?? []).length === 0) await db().storage.from(BUCKET).remove([old]);
+      }
+    } catch {
+      /* ignoré */
+    }
+  }
 }
 
 /**
@@ -269,9 +285,9 @@ export async function loadPlant(id: string): Promise<{ plant: Plant; tasks: Task
 }
 
 export async function deletePlant(plant: Plant): Promise<void> {
-  const paths = (await loadBilanPhotos(plant.id)).map((l) => l.photo_path).filter((x): x is string => !!x);
-  if (plant.photo_path) paths.push(plant.photo_path);
-  if (paths.length > 0) await db().storage.from(BUCKET).remove(paths);
+  const set = new Set((await loadBilanPhotos(plant.id)).map((l) => l.photo_path).filter((x): x is string => !!x));
+  if (plant.photo_path) set.add(plant.photo_path); // la photo de la plante peut être celle d'un bilan
+  if (set.size > 0) await db().storage.from(BUCKET).remove([...set]);
   const { error } = await db().from('plantes_plants').delete().eq('id', plant.id);
   if (error) throw error;
 }
