@@ -13,6 +13,12 @@ import { EMPTY_SUIVI, TRENDS, daysSince, mergeAdvice, resolveSymptoms, trackedSy
 import type { Suivi, Trend } from '@/lib/suivi';
 import type { Plant, Spot, Task } from '@/lib/types';
 
+/** Date d'une photo de plante, lue dans son nom de fichier (`<id>/<timestamp>.jpg`). */
+function dateFromPath(path: string | null | undefined): string | null {
+  const m = path?.match(/(\d{13})\.jpg$/);
+  return m ? new Date(Number(m[1])).toISOString().slice(0, 10) : null;
+}
+
 function shortDate(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -84,7 +90,12 @@ export default function BilanForm({
 
   const trackedCodes = useMemo(() => trackedSymptoms(suivi), [suivi]);
   const lastAdjust = suivi.adjustments[0] ?? null;
-  const lastPhoto = suivi.photos[0] ?? null;
+  // photo de référence : la dernière photo de bilan, sinon la photo actuelle de la plante
+  const ref = suivi.photos[0]?.photo_path
+    ? { path: suivi.photos[0].photo_path, date: suivi.photos[0].done_on }
+    : plant.photo_path
+      ? { path: plant.photo_path, date: dateFromPath(plant.photo_path) }
+      : null;
 
   const toggle = (code: string) =>
     setSymptoms((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
@@ -258,25 +269,31 @@ export default function BilanForm({
       })}
 
       <div className="q-title">
-        Photo <span className="muted">(facultative, pour voir les progrès)</span>
+        Photo <span className="muted">(facultative : elle devient aussi la photo de la plante)</span>
       </div>
-      {lastPhoto?.photo_path && !file && (
-        <div className="photo-ref">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl(lastPhoto.photo_path) ?? ''} alt="Dernière photo" />
-          <div className="small muted">
-            Dernière photo : {shortDate(lastPhoto.done_on)}. Essaie de la reprendre du même angle et à la même
-            distance.
-          </div>
-        </div>
-      )}
-      {preview && (
-        <div className="photo-ref">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview} alt="Nouvelle photo" />
-          <button type="button" className="btn sm" onClick={() => setFile(null)}>
-            Retirer la photo
-          </button>
+      {(ref || preview) && (
+        <div className="compare" style={{ marginBottom: 10 }}>
+          {ref && (
+            <div>
+              <div className="small muted">Dernière photo{ref.date ? ` · ${shortDate(ref.date)}` : ''}</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photoUrl(ref.path) ?? ''} alt="Dernière photo" />
+            </div>
+          )}
+          {preview ? (
+            <div>
+              <div className="small muted">Aujourd&apos;hui · {shortDate(new Date().toISOString())}</div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={preview} alt="Nouvelle photo" />
+              <button type="button" className="btn sm" onClick={() => setFile(null)}>
+                Retirer
+              </button>
+            </div>
+          ) : (
+            <div className="small muted" style={{ alignSelf: 'center' }}>
+              Reprends la photo du même angle et à la même distance pour bien comparer.
+            </div>
+          )}
         </div>
       )}
       <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
