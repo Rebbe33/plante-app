@@ -299,3 +299,17 @@ ul.needs li { padding: 3px 0; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 12px 0 2px; }
 .strip a { flex: none; width: 84px; text-decoration: none; text-align: center; }
 .strip img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 4px; }
+
+/* ---------- Photo en grand (comparaison au bilan) ---------- */
+img.zoomable { cursor: zoom-in; }
+.lightbox {
+  position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px;
+}
+.lightbox img { max-width: 100%; max-height: calc(100vh - 90px); object-fit: contain; border-radius: 8px; }
+.lightbox-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.lightbox-bar button {
+  border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.1); color: #fff;
+  border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.lightbox-bar button.sel { background: #fff; color: #111; }
