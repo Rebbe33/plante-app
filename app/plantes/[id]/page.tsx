@@ -9,7 +9,8 @@ import Evolution from '@/components/Evolution';
 import PlantPhoto from '@/components/PlantPhoto';
 import { HEALTH, careInfo, dueLabel, effectiveFreq, fmtDate, lateBy, nextDue } from '@/lib/care';
 import { deletePlant, errMsg, loadPlant, loadSpots, markDone, setArchived } from '@/lib/api';
-import { plantKind, soilLabel, symptomLabel } from '@/lib/diagnostic';
+import { plantKind, soilLabel } from '@/lib/diagnostic';
+import { signLabel } from '@/lib/suivi';
 import type { Log, Plant, Spot, Task } from '@/lib/types';
 
 export default function PlantPage() {
@@ -164,7 +165,7 @@ export default function PlantPage() {
                 {h ? ` — ${h.emoji} ${h.label}` : ''}
                 {l.soil && <span className="muted"> · terre {soilLabel(l.soil)}</span>}
                 {l.symptoms && l.symptoms.length > 0 && (
-                  <span className="muted"> · {l.symptoms.map(symptomLabel).join(', ')}</span>
+                  <span className="muted"> · {l.symptoms.map((c) => (c.startsWith('pos_') ? `✨ ${signLabel(c)}` : signLabel(c))).join(', ')}</span>
                 )}
                 {l.photo_path && <span className="muted"> · 📸</span>}
                 {l.note && <span className="muted"> · {l.note}</span>}
