@@ -49,10 +49,56 @@ function dayLabel(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 }
 
-/** Symptômes du dernier bilan à suivre (vide si pas de bilan, ou trop ancien). */
+// ---------- Points positifs ----------
+
+/** Les bonnes nouvelles sont stockées avec les symptômes, préfixées « pos_ » (aucune migration nécessaire). */
+export const POSITIVES: { code: string; label: string; growth: boolean }[] = [
+  { code: 'pos_feuille', label: 'Nouvelle feuille', growth: true },
+  { code: 'pos_pousse', label: 'Nouvelle pousse ou bourgeon', growth: true },
+  { code: 'pos_fleur', label: 'Floraison', growth: true },
+  { code: 'pos_racines', label: 'Nouvelles racines visibles', growth: true },
+  { code: 'pos_fermes', label: 'Feuillage ferme et brillant', growth: false },
+  { code: 'pos_reprise', label: "Reprend après un souci", growth: false },
+];
+
+export const isPositive = (code: string) => code.startsWith('pos_');
+
+/** Libellé d'un symptôme OU d'un point positif. */
+export function signLabel(code: string): string {
+  return POSITIVES.find((p) => p.code === code)?.label ?? symptomLabel(code);
+}
+
+/** Carte « bonne nouvelle » + atténuation des conseils quand la plante pousse. */
+export function withPositives(advice: Advice[], positives: string[]): Advice[] {
+  if (positives.length === 0) return advice;
+  const growth = POSITIVES.some((p) => p.growth && positives.includes(p.code));
+  const labels = positives.map((c) => signLabel(c).toLowerCase()).join(', ');
+  const softened = growth
+    ? advice.map((a) =>
+        a.level === 'adjust'
+          ? {
+              ...a,
+              why: `${a.why} Comme elle pousse bien, rien ne presse : tu peux aussi attendre le prochain bilan avant de modifier le programme.`,
+            }
+          : a
+      )
+    : advice;
+  const card: Advice = {
+    id: 'positifs',
+    level: 'ok',
+    title: 'Points positifs 🌱',
+    why: growth
+      ? `${labels.charAt(0).toUpperCase()}${labels.slice(1)} : c'est le meilleur signe que ses conditions lui conviennent. Les feuilles abîmées sont sans doute d'anciennes feuilles qui ne repousseront pas : tu peux les couper proprement, et évite les gros changements de programme.`
+      : `${labels.charAt(0).toUpperCase()}${labels.slice(1)} : bon signe, continue comme ça.`,
+    actions: [],
+  };
+  return [...softened, card];
+}
+
+/** Symptômes du dernier bilan à suivre (vide si pas de bilan, ou trop ancien). Les points positifs ne se suivent pas. */
 export function trackedSymptoms(suivi: Suivi, now: Date = new Date()): string[] {
   if (!suivi.last || daysSince(suivi.last.done_on, now) > STALE_DAYS) return [];
-  return suivi.last.symptoms ?? [];
+  return (suivi.last.symptoms ?? []).filter((c) => !isPositive(c));
 }
 
 export type Resolved = {
