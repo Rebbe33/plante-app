@@ -9,7 +9,7 @@ import { SOILS, SYMPTOM_GROUPS, buildAdvice, plantKind, symptomLabel } from '@/l
 import type { Advice, Soil } from '@/lib/diagnostic';
 import { CATEGORIES } from '@/lib/species';
 import { photoUrl } from '@/lib/supabase';
-import { EMPTY_SUIVI, TRENDS, daysSince, mergeAdvice, resolveSymptoms, trackedSymptoms } from '@/lib/suivi';
+import { EMPTY_SUIVI, POSITIVES, TRENDS, daysSince, mergeAdvice, resolveSymptoms, trackedSymptoms, withPositives } from '@/lib/suivi';
 import type { Suivi, Trend } from '@/lib/suivi';
 import type { Plant, Spot, Task } from '@/lib/types';
 
@@ -48,6 +48,8 @@ export default function BilanForm({
   const [health, setHealth] = useState<number | null>(null);
   const [soil, setSoil] = useState<Soil | null>(null);
   const [symptoms, setSymptoms] = useState<string[]>([]);
+  const [positives, setPositives] = useState<string[]>([]);
+  const [zoom, setZoom] = useState<'ref' | 'new' | null>(null);
   const [note, setNote] = useState('');
   const [advice, setAdvice] = useState<Advice[] | null>(null);
   const [applied, setApplied] = useState<string[]>([]);
@@ -99,6 +101,8 @@ export default function BilanForm({
 
   const toggle = (code: string) =>
     setSymptoms((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+  const togglePositive = (code: string) =>
+    setPositives((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
 
   async function save() {
     if (health === null) return;
@@ -110,12 +114,12 @@ export default function BilanForm({
         ? { spotName: spot.name, issues: evaluateSpot(needsFor(plant.species, plant.name), spot).issues }
         : null;
       const r = resolveSymptoms({ ticked: symptoms, tracked, suivi });
-      const list = mergeAdvice(
-        buildAdvice({ health, soil, symptoms: r.forAdvice, kind, tasks, placement }),
-        r.cards
+      const list = withPositives(
+        mergeAdvice(buildAdvice({ health, soil, symptoms: r.forAdvice, kind, tasks, placement }), r.cards),
+        positives
       );
       const photoPath = file ? await uploadBilanPhoto(plant.id, file) : null;
-      await addBilan(plant.id, health, note, soil, r.present, photoPath);
+      await addBilan(plant.id, health, note, soil, [...r.present, ...positives], photoPath);
       setAdvice(list);
       setApplied([]);
       await onChanged?.();
@@ -170,6 +174,7 @@ export default function BilanForm({
             setHealth(null);
             setSoil(null);
             setSymptoms([]);
+            setPositives([]);
             setNote('');
             setFile(null);
             onClose?.();
@@ -269,6 +274,22 @@ export default function BilanForm({
       })}
 
       <div className="q-title">
+        Points positifs 🌱 <span className="muted">(ce qui va bien compte aussi)</span>
+      </div>
+      <div className="chips">
+        {POSITIVES.map((p) => (
+          <button
+            key={p.code}
+            type="button"
+            className={`chip ${positives.includes(p.code) ? 'active' : ''}`}
+            onClick={() => togglePositive(p.code)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="q-title">
         Photo <span className="muted">(facultative : elle devient aussi la photo de la plante)</span>
       </div>
       {(ref || preview) && (
@@ -277,14 +298,15 @@ export default function BilanForm({
             <div>
               <div className="small muted">Dernière photo{ref.date ? ` · ${shortDate(ref.date)}` : ''}</div>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoUrl(ref.path) ?? ''} alt="Dernière photo" />
+              <img src={photoUrl(ref.path) ?? ''} alt="Dernière photo" className="zoomable" onClick={() => setZoom('ref')} />
+              <div className="small muted">🔍 Touche pour agrandir</div>
             </div>
           )}
           {preview ? (
             <div>
               <div className="small muted">Aujourd&apos;hui · {shortDate(new Date().toISOString())}</div>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={preview} alt="Nouvelle photo" />
+              <img src={preview} alt="Nouvelle photo" className="zoomable" onClick={() => setZoom('new')} />
               <button type="button" className="btn sm" onClick={() => setFile(null)}>
                 Retirer
               </button>
@@ -312,6 +334,31 @@ export default function BilanForm({
           </button>
         )}
       </div>
+      {zoom && (
+        <div className="lightbox" onClick={() => setZoom(null)}>
+          <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
+            {ref && (
+              <button type="button" className={zoom === 'ref' ? 'sel' : ''} onClick={() => setZoom('ref')}>
+                Dernière photo{ref.date ? ` · ${shortDate(ref.date)}` : ''}
+              </button>
+            )}
+            {preview && (
+              <button type="button" className={zoom === 'new' ? 'sel' : ''} onClick={() => setZoom('new')}>
+                Aujourd&apos;hui
+              </button>
+            )}
+            <button type="button" onClick={() => setZoom(null)} aria-label="Fermer">
+              ✕
+            </button>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={(zoom === 'new' ? preview : ref ? photoUrl(ref.path) : null) ?? ''}
+            alt={zoom === 'new' ? 'Nouvelle photo' : 'Dernière photo'}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }
