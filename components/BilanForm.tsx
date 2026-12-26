@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import AdviceCard from '@/components/AdviceCard';
 import { addBilan, applyActions, errMsg, loadSuivi, uploadBilanPhoto } from '@/lib/api';
 import { evaluateSpot, needsFor } from '@/lib/besoins';
+import { resizeImage } from '@/lib/image';
 import { HEALTH } from '@/lib/care';
 import { SOILS, SYMPTOM_GROUPS, buildAdvice, plantKind, symptomLabel } from '@/lib/diagnostic';
 import type { Advice, Soil } from '@/lib/diagnostic';
@@ -60,7 +61,8 @@ export default function BilanForm({
   const [suivi, setSuivi] = useState<Suivi>(EMPTY_SUIVI);
   const [tracked, setTracked] = useState<Record<string, Trend>>({});
   // photo du bilan en cours
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<Blob | null>(null); // photo déjà réduite
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
 
   const kind = useMemo(() => plantKind(plant.species, plant.name), [plant.species, plant.name]);
@@ -103,6 +105,23 @@ export default function BilanForm({
     setSymptoms((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
   const togglePositive = (code: string) =>
     setPositives((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+
+  /** Réduit la photo dès qu'elle est choisie : on ne garde jamais l'originale en mémoire. */
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      setFile(await resizeImage(f));
+    } catch (err) {
+      setFile(null);
+      setError(errMsg(err));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
   async function save() {
     if (health === null) return;
@@ -318,7 +337,8 @@ export default function BilanForm({
           )}
         </div>
       )}
-      <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <input type="file" accept="image/*" capture="environment" disabled={photoBusy} onChange={onPhoto} />
+      {photoBusy && <p className="small muted">Préparation de la photo…</p>}
 
       <label className="field" style={{ marginTop: 14 }}>
         Autre observation (nouvelle pousse, fleur…)
