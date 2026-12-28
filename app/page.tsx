@@ -66,8 +66,15 @@ export default function TodayPage() {
 
   return (
     <>
-      <h1>Aujourd&apos;hui</h1>
-      <p className="sub" style={{ textTransform: 'capitalize' }}>{dateLabel}</p>
+      <div className="page-head">
+        <div>
+          <h1>Aujourd&apos;hui</h1>
+          <p className="sub" style={{ textTransform: 'capitalize' }}>{dateLabel}</p>
+        </div>
+        <Link href="/compte" className="btn sm" aria-label="Mon compte">
+          👤
+        </Link>
+      </div>
 
       {error && <div className="error">{error}</div>}
       {isWinter() && <div className="banner">❄️ Mode hiver : les fréquences d&apos;hiver s&apos;appliquent (nov. à mars).</div>}
