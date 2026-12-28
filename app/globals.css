@@ -313,3 +313,7 @@ img.zoomable { cursor: zoom-in; }
   border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 0.85rem; cursor: pointer;
 }
 .lightbox-bar button.sel { background: #fff; color: #111; }
+
+/* ---------- Connexion ---------- */
+.auth { max-width: 380px; margin: 40px auto 0; }
+.auth-logo { font-size: 3rem; text-align: center; }
