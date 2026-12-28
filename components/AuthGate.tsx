@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { MIN_PASSWORD, authError, sendReset, setPassword, signIn, signUp, useAuth } from '@/lib/auth';
+import { MIN_PASSWORD, authError, sendReset, setPassword, signIn, signInGoogle, signUp, useAuth } from '@/lib/auth';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -53,6 +53,18 @@ function Login() {
     }
   }
 
+  async function google() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    try {
+      await signInGoogle(); // redirige vers Google : la page se recharge au retour
+    } catch (err) {
+      setError(authError(err));
+      setBusy(false);
+    }
+  }
+
   const title = mode === 'login' ? 'Connexion' : mode === 'signup' ? 'Créer un compte' : 'Mot de passe oublié';
 
   return (
@@ -67,6 +79,15 @@ function Login() {
         <h2 style={{ marginTop: 0 }}>{title}</h2>
         {error && <div className="error">{error}</div>}
         {info && <div className="banner">{info}</div>}
+
+        {mode !== 'forgot' && (
+          <>
+            <button type="button" className="btn google" style={{ width: '100%' }} disabled={busy} onClick={google}>
+              <span aria-hidden="true">G</span> Continuer avec Google
+            </button>
+            <div className="or">ou avec une adresse e-mail</div>
+          </>
+        )}
 
         <label className="field">
           E-mail
