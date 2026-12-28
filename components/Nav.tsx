@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
 
 const ITEMS = [
   { href: '/', label: "Aujourd'hui", icon: '🌿' },
@@ -13,6 +14,8 @@ const ITEMS = [
 
 export default function Nav() {
   const path = usePathname();
+  const { session } = useAuth();
+  if (!session) return null; // pas de menu sur l'écran de connexion
   return (
     <nav className="nav">
       {ITEMS.map((i) => {
