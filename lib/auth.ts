@@ -53,6 +53,7 @@ const MESSAGES: [RegExp, string][] = [
   [/password should be at least/i, 'Mot de passe trop court (8 caractères minimum).'],
   [/rate limit|too many/i, 'Trop de tentatives : attends quelques minutes puis réessaie.'],
   [/invalid email|unable to validate email/i, "Cette adresse e-mail n'a pas l'air valide."],
+  [/provider is not enabled|unsupported provider/i, "La connexion Google n'est pas activée sur ce projet Supabase."],
   [/signups? not allowed|signup is disabled/i, "Les inscriptions sont fermées sur ce projet : demande une invitation."],
 ];
 
@@ -86,6 +87,15 @@ export async function sendReset(email: string): Promise<void> {
 
 export async function setPassword(password: string): Promise<void> {
   const { error } = await db().auth.updateUser({ password });
+  if (error) throw error;
+}
+
+/** Connexion avec Google : la page est quittée puis on revient ici, déjà connectée. */
+export async function signInGoogle(): Promise<void> {
+  const { error } = await db().auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin },
+  });
   if (error) throw error;
 }
 
