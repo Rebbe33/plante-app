@@ -324,3 +324,11 @@ img.zoomable { cursor: zoom-in; }
 /* ---------- Reconnaissance par photo ---------- */
 .identify { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 label.btn.disabled { opacity: 0.6; pointer-events: none; }
+
+/* ---------- Souhaits et exemples photo à l'ajout d'une plante ---------- */
+.examples { display: flex; gap: 6px; margin-top: 6px; }
+.examples img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+.wishlink { background: var(--green-soft); border-radius: var(--radius); padding: 12px; margin-bottom: 14px; }
+.wish-cand { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--card); margin-bottom: 6px; border: 2px solid transparent; }
+.wish-cand.on { border-color: var(--green); }
+.wish-cand img, .wish-cand .ph { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: none; display: flex; align-items: center; justify-content: center; background: var(--line); }
