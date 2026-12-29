@@ -8,6 +8,8 @@ import { db, BUCKET, photoUrl } from '@/lib/supabase';
 import { errMsg, loadSpots } from '@/lib/api';
 import { POT_DRAINAGES, POT_MATERIALS, spotSummary } from '@/lib/besoins';
 import { resizeImage } from '@/lib/image';
+import { identifyPlant } from '@/lib/identify';
+import type { IdentResult } from '@/lib/identify';
 import { CATEGORIES, categorySuggestion, findSuggestion, guessCategory } from '@/lib/species';
 import type { Suggestion } from '@/lib/species';
 import { searchPlants } from '@/lib/wiki';
@@ -68,6 +70,10 @@ export default function PlantForm({
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(photoUrl(plant?.photo_path));
   const [cares, setCares] = useState<Record<string, CareState>>(() => initialCares(tasks));
+  // --- Reconnaissance par photo ---
+  const [identifying, setIdentifying] = useState(false);
+  const [identResults, setIdentResults] = useState<IdentResult[] | null>(null);
+  const [identError, setIdentError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -189,6 +195,39 @@ export default function PlantForm({
     if (s) applyProfile(s, true);
   }
 
+  /** Photo → espèces probables (Pl@ntNet). La photo sert aussi de photo de la plante si elle n'en a pas encore. */
+  async function onIdentify(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setIdentifying(true);
+    setIdentError(null);
+    setIdentResults(null);
+    try {
+      const small = await resizeImage(f, 1280);
+      const { data } = await db().auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('Session expirée : reconnecte-toi.');
+      setIdentResults(await identifyPlant(small, token));
+      if (!file && !preview) onFile(new File([small], 'photo.jpg', { type: 'image/jpeg' }));
+    } catch (err) {
+      setIdentError(errMsg(err));
+    } finally {
+      setIdentifying(false);
+    }
+  }
+
+  function chooseIdent(r: IdentResult) {
+    setSpecies(r.scientific);
+    if (!name.trim()) setName(r.common ? r.common.charAt(0).toUpperCase() + r.common.slice(1) : r.scientific);
+    setPicked(null);
+    setShowResults(false);
+    setResults([]);
+    setIdentResults(null);
+    touched.current = false; // le programme de soins se recalcule avec la nouvelle espèce
+    setCategory('');
+  }
+
   function onFile(f: File | null) {
     setFile(f);
     if (f) setPreview(URL.createObjectURL(f));
@@ -275,6 +314,45 @@ export default function PlantForm({
 
       <div className="card">
         <h2>Infos</h2>
+        <div className="identify">
+          <label className={`btn sm${identifying ? ' disabled' : ''}`}>
+            {identifying ? 'Reconnaissance…' : '📷 Identifier avec une photo'}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              style={{ display: 'none' }}
+              disabled={identifying}
+              onChange={onIdentify}
+            />
+          </label>
+          <span className="small muted">Une feuille ou la plante entière, bien nette, seule dans le cadre.</span>
+          {identError && <div className="error">{identError}</div>}
+          {identResults && identResults.length === 0 && (
+            <div className="result-msg small">Aucune espèce reconnue : essaie une autre photo, ou saisis l&apos;espèce à la main.</div>
+          )}
+          {identResults && identResults.length > 0 && (
+            <div className="results" style={{ position: 'static' }}>
+              {identResults.map((r) => (
+                <button type="button" className="result" key={r.scientific} onClick={() => chooseIdent(r)}>
+                  <span className="grow">
+                    <strong>{r.scientific}</strong>
+                    <span className="small muted result-extract">
+                      {[r.common, r.family].filter(Boolean).join(' · ') || 'Nom courant inconnu'}
+                    </span>
+                  </span>
+                  <span className={`badge ${r.score >= 0.5 ? '' : 'soon'}`}>{Math.round(r.score * 100)} %</span>
+                </button>
+              ))}
+              <div className="result-msg small">
+                Suggestions, à vérifier : un score bas veut dire que l&apos;appli hésite. Reconnaissance : Pl@ntNet ·{' '}
+                <button type="button" className="linklike" onClick={() => setIdentResults(null)}>
+                  Fermer
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <label className="field">
           Nom *
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ma grosse Monstera" />
