@@ -320,3 +320,7 @@ img.zoomable { cursor: zoom-in; }
 .btn.google { background: #fff; color: #3c4043; border: 1px solid #dadce0; font-weight: 600; }
 .btn.google span { font-weight: 700; color: #4285f4; margin-right: 6px; }
 .or { text-align: center; color: var(--muted); font-size: 0.8rem; margin: 12px 0; }
+
+/* ---------- Reconnaissance par photo ---------- */
+.identify { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+label.btn.disabled { opacity: 0.6; pointer-events: none; }
