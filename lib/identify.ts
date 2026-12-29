@@ -8,6 +8,8 @@ export type IdentResult = {
   family: string | null;
   /** 0 à 1 */
   score: number;
+  /** photos d'exemple de cette espèce (adresses), pour comparer avec ta plante */
+  images: string[];
 };
 
 type PlantnetSpecies = {
@@ -17,9 +19,12 @@ type PlantnetSpecies = {
   family?: { scientificNameWithoutAuthor?: string; scientificName?: string };
 };
 
+type PlantnetImage = { url?: { o?: string; m?: string; s?: string } };
+
 /** Réduit la réponse brute de Pl@ntNet à ce dont l'appli a besoin. */
 export function parsePlantnet(json: unknown): IdentResult[] {
-  const results = (json as { results?: { score?: number; species?: PlantnetSpecies }[] } | null)?.results ?? [];
+  const results =
+    (json as { results?: { score?: number; species?: PlantnetSpecies; images?: PlantnetImage[] }[] } | null)?.results ?? [];
   const out: IdentResult[] = [];
   for (const r of results) {
     const sp = r.species;
@@ -30,6 +35,10 @@ export function parsePlantnet(json: unknown): IdentResult[] {
       common: sp?.commonNames?.[0] ?? null,
       family: sp?.family?.scientificNameWithoutAuthor ?? sp?.family?.scientificName ?? null,
       score: typeof r.score === 'number' ? r.score : 0,
+      images: (r.images ?? [])
+        .map((i) => i.url?.m ?? i.url?.s ?? i.url?.o)
+        .filter((u): u is string => !!u && u.startsWith('https://'))
+        .slice(0, 3),
     });
   }
   return out.slice(0, 5);
