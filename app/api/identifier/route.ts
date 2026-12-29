@@ -40,7 +40,7 @@ export async function POST(req: Request) {
   let res: Response;
   try {
     res = await fetch(
-      `https://my-api.plantnet.org/v2/identify/all?api-key=${encodeURIComponent(key)}&lang=fr&nb-results=5`,
+      `https://my-api.plantnet.org/v2/identify/all?api-key=${encodeURIComponent(key)}&lang=fr&nb-results=5&include-related-images=true`,
       { method: 'POST', body: out }
     );
   } catch {
