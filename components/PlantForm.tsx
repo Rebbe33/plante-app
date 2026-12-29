@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CARE_TYPES } from '@/lib/care';
@@ -10,11 +10,14 @@ import { POT_DRAINAGES, POT_MATERIALS, spotSummary } from '@/lib/besoins';
 import { resizeImage } from '@/lib/image';
 import { identifyPlant } from '@/lib/identify';
 import type { IdentResult } from '@/lib/identify';
-import { CATEGORIES, categorySuggestion, findSuggestion, guessCategory } from '@/lib/species';
+import { CATEGORIES, categorySuggestion, findSuggestion, guessCategory, norm } from '@/lib/species';
 import type { Suggestion } from '@/lib/species';
 import { searchPlants } from '@/lib/wiki';
 import type { WikiResult } from '@/lib/wiki';
-import type { Plant, Spot, Task } from '@/lib/types';
+import type { Plant, Spot, Task, Wish } from '@/lib/types';
+
+const wishName = (w: Pick<Wish, 'genus' | 'name'>) =>
+  w.name.toLowerCase() === w.genus.toLowerCase() ? w.genus : `${w.genus} ${w.name}`;
 
 type CareState = { active: boolean; summer: string; winter: string; last: string };
 
@@ -70,6 +73,12 @@ export default function PlantForm({
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(photoUrl(plant?.photo_path));
   const [cares, setCares] = useState<Record<string, CareState>>(() => initialCares(tasks));
+  // --- Rattachement à la liste de souhaits ---
+  const [wishes, setWishes] = useState<Wish[]>([]);
+  const [linkedWish, setLinkedWish] = useState<string | null>(wishId ?? null);
+  const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
+  const [photoBusy, setPhotoBusy] = useState(false);
+
   // --- Reconnaissance par photo ---
   const [identifying, setIdentifying] = useState(false);
   const [identResults, setIdentResults] = useState<IdentResult[] | null>(null);
@@ -195,6 +204,68 @@ export default function PlantForm({
     if (s) applyProfile(s, true);
   }
 
+  // Souhaits non encore acquis (création uniquement ; vide si la table n'existe pas)
+  useEffect(() => {
+    if (!isNew) return;
+    db()
+      .from('plantes_wishlist')
+      .select('*')
+      .eq('owned', false)
+      .limit(5000)
+      .then(({ data, error }) => {
+        if (!error) setWishes((data ?? []) as Wish[]);
+      });
+  }, [isNew]);
+
+  /** Souhaits du même genre que ce qui est saisi / reconnu, les plus proches d'abord. */
+  const wishCands = useMemo(() => {
+    if (!isNew || wishes.length === 0) return [];
+    const text = norm(`${species} ${name}`);
+    if (text.trim().length < 3) return [];
+    const tokens = text.split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+    const out: { w: Wish; score: number }[] = [];
+    for (const w of wishes) {
+      if (!text.includes(norm(w.genus))) continue;
+      const rest = w.name.toLowerCase() === w.genus.toLowerCase() ? [] : norm(w.name).split(/[^a-z0-9]+/).filter((t) => t.length >= 3);
+      const hits = rest.filter((t) => tokens.includes(t)).length;
+      const exact = norm(wishName(w)) === text.trim() || norm(wishName(w)) === norm(species).trim();
+      out.push({ w, score: (exact ? 100 : 0) + hits * 10 + (rest.length === 0 ? 1 : 0) });
+    }
+    return out.sort((a, b) => b.score - a.score || a.w.name.localeCompare(b.w.name, 'fr')).slice(0, 8).map((x) => x.w);
+  }, [isNew, wishes, species, name]);
+
+  // Photos d'exemple (Wikipédia) pour reconnaître la bonne variété parmi les candidats
+  useEffect(() => {
+    const todo = wishCands.filter((w) => !(w.id in thumbs));
+    if (todo.length === 0) return;
+    const ctrl = new AbortController();
+    (async () => {
+      for (const w of todo) {
+        try {
+          const r = await searchPlants(wishName(w), ctrl.signal);
+          const t = r.find((x) => x.thumb)?.thumb ?? null;
+          if (!ctrl.signal.aborted) setThumbs((prev) => ({ ...prev, [w.id]: t }));
+        } catch {
+          if (ctrl.signal.aborted) return;
+          setThumbs((prev) => ({ ...prev, [w.id]: null }));
+        }
+      }
+    })();
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wishCands]);
+
+  function chooseWish(w: Wish) {
+    setLinkedWish(w.id);
+    setSpecies(wishName(w)); // l'espèce exacte du souhait remplace l'espèce plus générale reconnue
+    if (!name.trim()) setName(wishName(w));
+    setPicked(null);
+    setShowResults(false);
+    setResults([]);
+    touched.current = false;
+    setCategory('');
+  }
+
   /** Photo → espèces probables (Pl@ntNet). La photo sert aussi de photo de la plante si elle n'en a pas encore. */
   async function onIdentify(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -226,6 +297,23 @@ export default function PlantForm({
     setIdentResults(null);
     touched.current = false; // le programme de soins se recalcule avec la nouvelle espèce
     setCategory('');
+  }
+
+  /** Photo choisie : réduite tout de suite (téléphones : évite la saturation mémoire). */
+  async function onPhotoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      const small = await resizeImage(f);
+      onFile(new File([small], 'photo.jpg', { type: 'image/jpeg' }));
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
   function onFile(f: File | null) {
@@ -269,9 +357,9 @@ export default function PlantForm({
         id = data.id as string;
       }
 
-      if (wishId && !plant && id) {
+      if (linkedWish && !plant && id) {
         // lie le souhait à la plante créée ; sans gravité si ça échoue
-        await db().from('plantes_wishlist').update({ owned: true, plant_id: id }).eq('id', wishId);
+        await db().from('plantes_wishlist').update({ owned: true, plant_id: id }).eq('id', linkedWish);
       }
 
       if (file && id) {
@@ -340,12 +428,20 @@ export default function PlantForm({
                     <span className="small muted result-extract">
                       {[r.common, r.family].filter(Boolean).join(' · ') || 'Nom courant inconnu'}
                     </span>
+                    {r.images.length > 0 && (
+                      <span className="examples">
+                        {r.images.map((u) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img key={u} src={u} alt={`Exemple : ${r.scientific}`} loading="lazy" />
+                        ))}
+                      </span>
+                    )}
                   </span>
                   <span className={`badge ${r.score >= 0.5 ? '' : 'soon'}`}>{Math.round(r.score * 100)} %</span>
                 </button>
               ))}
               <div className="result-msg small">
-                Suggestions, à vérifier : un score bas veut dire que l&apos;appli hésite. Reconnaissance : Pl@ntNet ·{' '}
+                Compare avec les photos d&apos;exemple : la reconnaissance donne souvent la bonne espèce mais pas la variété exacte. Un score bas veut dire que l&apos;appli hésite. Reconnaissance : Pl@ntNet ·{' '}
                 <button type="button" className="linklike" onClick={() => setIdentResults(null)}>
                   Fermer
                 </button>
@@ -353,6 +449,42 @@ export default function PlantForm({
             </div>
           )}
         </div>
+        {isNew && wishCands.length > 0 && (
+          <div className="wishlink">
+            <div className="q-title" style={{ marginTop: 0 }}>
+              💚 Dans ta liste de souhaits ?
+            </div>
+            <p className="small muted" style={{ marginTop: 0 }}>
+              {linkedWish
+                ? "Rattachée : elle sera retirée de ta liste « à trouver » à l'enregistrement."
+                : "Choisis la bonne variété : elle sera rattachée à ton souhait et retirée de la liste « à trouver »."}
+            </p>
+            {wishCands.map((w) => (
+              <div className={`wish-cand${linkedWish === w.id ? ' on' : ''}`} key={w.id}>
+                {thumbs[w.id] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={thumbs[w.id] ?? ''} alt={`Exemple : ${wishName(w)}`} />
+                ) : (
+                  <div className="ph">🌿</div>
+                )}
+                <div className="grow">
+                  <strong>{wishName(w)}</strong>
+                  {thumbs[w.id] === undefined && <div className="small muted">Photo d&apos;exemple…</div>}
+                </div>
+                {linkedWish === w.id ? (
+                  <button type="button" className="btn sm" onClick={() => setLinkedWish(null)}>
+                    ✓ Retirer le lien
+                  </button>
+                ) : (
+                  <button type="button" className="btn sm primary" onClick={() => chooseWish(w)}>
+                    C&apos;est elle
+                  </button>
+                )}
+              </div>
+            ))}
+            {!linkedWish && <p className="small muted" style={{ marginBottom: 0 }}>Aucune ne correspond ? Ignore cette liste, rien ne sera rattaché.</p>}
+          </div>
+        )}
         <label className="field">
           Nom *
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ma grosse Monstera" />
@@ -480,12 +612,22 @@ export default function PlantForm({
           Notes
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Arrosage par le bas, aime l'humidité…" />
         </label>
-        <label className="field">
+        <div className="field">
           Photo
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {preview && <img src={preview} alt="" className="thumb lg" style={{ height: 160, marginBottom: 8, objectFit: 'cover' }} />}
-          <input type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-        </label>
+          {preview && <img src={preview} alt="" className="thumb lg" style={{ height: 160, margin: '6px 0 8px', objectFit: 'cover' }} />}
+          <div className="btn-row">
+            <label className={`btn sm${photoBusy ? ' disabled' : ''}`}>
+              📷 Prendre une photo
+              <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} disabled={photoBusy} onChange={onPhotoPick} />
+            </label>
+            <label className={`btn sm${photoBusy ? ' disabled' : ''}`}>
+              🖼️ Choisir dans la galerie
+              <input type="file" accept="image/*" style={{ display: 'none' }} disabled={photoBusy} onChange={onPhotoPick} />
+            </label>
+          </div>
+          {photoBusy && <span className="small muted">Préparation de la photo…</span>}
+        </div>
       </div>
 
       <div className="card">
