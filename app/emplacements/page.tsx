@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import OwnerTag from '@/components/OwnerTag';
+import { useAccess } from '@/lib/partage';
 import { SPOTS_HINT, deleteSpot, errMsg, isMissingSpots, loadAll, loadSpots, saveSpot } from '@/lib/api';
 import type { SpotValues } from '@/lib/api';
 import {
@@ -32,6 +34,7 @@ const EMPTY: SpotValues = {
 };
 
 export default function SpotsPage() {
+  const { canEdit } = useAccess();
   const [spots, setSpots] = useState<Spot[] | null>(null);
   const [plants, setPlants] = useState<Plant[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -339,9 +342,10 @@ export default function SpotsPage() {
           <div className="card" key={s.id}>
             <div className="page-head" style={{ marginBottom: 4 }}>
               <div>
-                <h2 style={{ marginBottom: 2 }}>{s.name}</h2>
+                <h2 style={{ marginBottom: 2 }}>{s.name} <OwnerTag userId={s.user_id} /></h2>
                 <div className="small muted">{spotSummary(s)}</div>
               </div>
+              {canEdit(s.user_id) && (
               <div className="btn-row">
                 <button className="btn sm" disabled={busy} onClick={() => startEdit(s)}>
                   Modifier
@@ -350,6 +354,7 @@ export default function SpotsPage() {
                   Supprimer
                 </button>
               </div>
+              )}
             </div>
             {s.notes && <div className="small">{s.notes}</div>}
             <div className="small" style={{ marginTop: 8 }}>
