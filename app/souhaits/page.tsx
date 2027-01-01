@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { db } from '@/lib/supabase';
+import OwnerTag from '@/components/OwnerTag';
+import { useAccess } from '@/lib/partage';
 import { errMsg, loadSpots } from '@/lib/api';
 import { needsFor, rankSpots } from '@/lib/besoins';
 import type { Spot, Wish } from '@/lib/types';
@@ -20,6 +22,7 @@ function newPlantHref(w: Wish): string {
 }
 
 export default function WishlistPage() {
+  const { me, canEdit } = useAccess();
   const [wishes, setWishes] = useState<Wish[] | null>(null);
   const [spots, setSpots] = useState<Spot[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -54,11 +57,11 @@ export default function WishlistPage() {
     const m = new Map<string, string>();
     if (spots.length === 0) return m;
     for (const g of new Set((wishes ?? []).map((w) => w.genus))) {
-      const top = rankSpots(needsFor(g, g), spots)[0];
+      const top = rankSpots(needsFor(g, g), spots.filter((s) => !s.user_id || !me || s.user_id === me))[0];
       if (top && top.ev.worst !== 'alert') m.set(g, top.spot.name);
     }
     return m;
-  }, [wishes, spots]);
+  }, [wishes, spots, me]);
 
   const genera = useMemo(() => Array.from(new Set((wishes ?? []).map((w) => w.genus))).sort((a, b) => a.localeCompare(b, 'fr')), [wishes]);
 
@@ -182,14 +185,14 @@ export default function WishlistPage() {
                 type="button"
                 className={`check ${w.owned ? 'on' : ''}`}
                 aria-label={w.owned ? 'Marquer comme à trouver' : 'Marquer comme acquise'}
-                disabled={busy}
+                disabled={busy || !canEdit(w.user_id)}
                 onClick={() => toggleOwned(w)}
               >
                 {w.owned ? '✓' : ''}
               </button>
               <div className="grow">
                 <div className="name" style={w.owned ? { textDecoration: 'line-through', opacity: 0.6 } : undefined}>
-                  {w.name}
+                  {w.name} <OwnerTag userId={w.user_id} />
                 </div>
                 {!w.owned && bestSpot.has(w.genus) && (
                   <div className="small muted">📍 Idéal chez toi : {bestSpot.get(w.genus)}</div>
@@ -199,12 +202,12 @@ export default function WishlistPage() {
                 <Link href={`/plantes/${w.plant_id}`} className="btn sm">
                   Voir
                 </Link>
-              ) : (
+              ) : !canEdit(w.user_id) ? null : (
                 <Link href={newPlantHref(w)} className="btn sm" title="Créer la fiche de cette plante">
                   Je l&apos;ai ! 🪴
                 </Link>
               )}
-              <button type="button" className="icon-btn" aria-label="Retirer" disabled={busy} onClick={() => remove(w)}>
+              <button type="button" className="icon-btn" aria-label="Retirer" disabled={busy} hidden={!canEdit(w.user_id)} onClick={() => remove(w)}>
                 ✕
               </button>
             </div>
