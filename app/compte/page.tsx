@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Sharing from '@/components/Sharing';
 import { MIN_PASSWORD, authError, setPassword, signOut, useAuth } from '@/lib/auth';
 
 export default function AccountPage() {
@@ -35,6 +36,8 @@ export default function AccountPage() {
       </p>
       <h1>Mon compte 👤</h1>
       <p className="sub">{session?.user.email}</p>
+
+      <Sharing />
 
       <form className="card" onSubmit={changePassword}>
         <h2 style={{ marginTop: 0 }}>Changer de mot de passe</h2>
