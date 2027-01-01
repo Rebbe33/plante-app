@@ -1,5 +1,6 @@
 'use client';
 
+import OwnerTag from '@/components/OwnerTag';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import PlantPhoto from '@/components/PlantPhoto';
@@ -116,7 +117,7 @@ export default function PlantsPage() {
             <Link href={`/plantes/${p.id}`} className="row" key={p.id}>
               <PlantPhoto path={p.photo_path} alt={p.name} />
               <div className="grow">
-                <div className="name">{p.name}</div>
+                <div className="name">{p.name} <OwnerTag userId={p.user_id} /></div>
                 <div className="small muted">{[p.species, p.room].filter(Boolean).join(' · ') || ' '}</div>
               </div>
               {misplaced.has(p.id) && <span className="badge late">📍 {misplaced.get(p.id)}</span>}
