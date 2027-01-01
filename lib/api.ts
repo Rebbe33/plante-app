@@ -165,7 +165,7 @@ export async function applyActions(
 
 // ---------- Emplacements ----------
 
-export type SpotValues = Omit<Spot, 'id' | 'created_at'>;
+export type SpotValues = Omit<Spot, 'id' | 'created_at' | 'lux' | 'lux_date'> & { lux?: number | null; lux_date?: string | null };
 
 export async function loadSpots(): Promise<Spot[]> {
   const { data, error } = await db().from('plantes_spots').select('*').order('name');
@@ -178,7 +178,12 @@ export async function saveSpot(values: SpotValues, id?: string): Promise<void> {
     ? db().from('plantes_spots').update(values).eq('id', id)
     : db().from('plantes_spots').insert(values);
   const { error } = await q;
-  if (error) throw error;
+  if (error) {
+    if (/lux/.test(error.message)) {
+      throw new Error("La base n'est pas à jour pour la mesure de lumière : lance supabase/plantes_lux.sql dans le SQL Editor de Supabase, puis réessaie.");
+    }
+    throw error;
+  }
 }
 
 export async function deleteSpot(id: string): Promise<void> {
