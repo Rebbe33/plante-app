@@ -9,6 +9,8 @@ import {
   DISTANCE_OPTIONS,
   ORIENTATION_OPTIONS,
   TEMP_OPTIONS,
+  LUX_GUIDE,
+  lightEstimate,
   lightLabel,
   lightScore,
   spotSummary,
@@ -25,6 +27,8 @@ const EMPTY: SpotValues = {
   draft: false,
   radiator: false,
   notes: null,
+  lux: null,
+  lux_date: null,
 };
 
 export default function SpotsPage() {
@@ -34,6 +38,8 @@ export default function SpotsPage() {
   const [editing, setEditing] = useState<'new' | string | null>(null);
   const [form, setForm] = useState<SpotValues>(EMPTY);
   const [busy, setBusy] = useState(false);
+  /** l'emplacement édité avait déjà une mesure : on doit pouvoir l'effacer même si la colonne est vide ensuite */
+  const [hadLux, setHadLux] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +67,7 @@ export default function SpotsPage() {
   }, [plants]);
 
   function startNew() {
+    setHadLux(false);
     setForm(EMPTY);
     setEditing('new');
   }
@@ -76,7 +83,10 @@ export default function SpotsPage() {
       draft: s.draft,
       radiator: s.radiator,
       notes: s.notes,
+      lux: s.lux ?? null,
+      lux_date: s.lux_date ?? null,
     });
+    setHadLux(s.lux != null);
     setEditing(s.id);
   }
 
@@ -90,9 +100,13 @@ export default function SpotsPage() {
     }
     setBusy(true);
     try {
+      // Les champs de mesure ne sont envoyés que s'ils servent : le formulaire marche aussi avant plantes_lux.sql
+      const { lux, lux_date, ...base } = form;
+      const luxFields = lux != null || hadLux ? { lux: lux ?? null, lux_date: lux != null ? lux_date : null } : {};
       await saveSpot(
         {
-          ...form,
+          ...base,
+          ...luxFields,
           name: form.name.trim(),
           notes: form.notes?.trim() || null,
           distance: form.orientation === 'aucune' ? null : form.distance,
@@ -126,6 +140,9 @@ export default function SpotsPage() {
   }
 
   const liveLight = lightScore(form);
+  const liveEstimate = lightEstimate(form);
+  const luxMonth = form.lux_date ? Number(form.lux_date.slice(5, 7)) : null;
+  const measuredInWinter = luxMonth !== null && (luxMonth >= 11 || luxMonth <= 3);
 
   return (
     <>
@@ -187,7 +204,12 @@ export default function SpotsPage() {
             </>
           )}
           <p className="small muted" style={{ marginTop: 6 }}>
-            {liveLight !== null ? (
+            {form.lux != null && liveLight !== null ? (
+              <>
+                Lumière retenue : <strong>{lightLabel(liveLight)}</strong> (ta mesure
+                {liveEstimate !== null ? `, l'estimation par les paramètres donnait « ${lightLabel(liveEstimate)} »` : ''}).
+              </>
+            ) : liveLight !== null ? (
               <>
                 Lumière estimée : <strong>{lightLabel(liveLight)}</strong>.
               </>
@@ -195,6 +217,52 @@ export default function SpotsPage() {
               "Place-toi face à la fenêtre pour trouver l'orientation : en France, le soleil de midi est plein sud."
             )}
           </p>
+
+          <label className="field">
+            Mesure au luxmètre <span className="muted">(facultatif, en lux)</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={50}
+              value={form.lux ?? ''}
+              placeholder="ex. 1200"
+              onChange={(e) => {
+                const v = e.target.value === '' ? null : Math.max(0, Math.round(Number(e.target.value)));
+                setForm((f) => ({
+                  ...f,
+                  lux: v !== null && Number.isFinite(v) ? v : null,
+                  lux_date: v !== null ? new Date().toLocaleDateString('sv-SE') : null,
+                }));
+              }}
+            />
+          </label>
+          {form.lux != null && form.lux_date && (
+            <p className="small muted" style={{ marginTop: 0 }}>
+              Mesure du {new Date(form.lux_date + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}.
+              {measuredInWinter && ' Faite en hiver : la lumière sera plus forte au printemps et en été, pense à la refaire.'}{' '}
+              <button type="button" className="linklike" onClick={() => setForm((f) => ({ ...f, lux: null, lux_date: null }))}>
+                Effacer la mesure
+              </button>
+            </p>
+          )}
+          <details className="small">
+            <summary className="muted" style={{ cursor: 'pointer' }}>Comment mesurer ?</summary>
+            <ul style={{ margin: '6px 0', paddingLeft: 18 }}>
+              <li>Installe une application de luxmètre (gratuite sur téléphone).</li>
+              <li>Pose le téléphone à l&apos;endroit exact de la plante, écran vers le haut ou face à la fenêtre (le capteur est près de la caméra avant).</li>
+              <li>Mesure vers midi, par une journée ordinaire, et note la valeur une fois qu'elle se stabilise.</li>
+              <li>Sur iPhone, ces applis passent par l&apos;appareil photo : c&apos;est moins précis que sur Android, qui a un vrai capteur.</li>
+            </ul>
+            <div className="muted">Repères :</div>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {LUX_GUIDE.map((g) => (
+                <li key={g.label}>
+                  <strong>{g.label}</strong> : {g.range}
+                </li>
+              ))}
+            </ul>
+          </details>
 
           <div className="q-title">Climat</div>
           <div className="grid2">
