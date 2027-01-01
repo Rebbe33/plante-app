@@ -23,9 +23,10 @@ import type { Plant, Spot, Task } from '@/lib/types';
 export default function Conditions({
   plant,
   tasks,
-  spots,
+  spots: allSpots,
   spotsError,
   kind,
+  readOnly = false,
   onChanged,
 }: {
   plant: Plant;
@@ -34,8 +35,15 @@ export default function Conditions({
   /** message affiché si les emplacements ne sont pas encore activés dans Supabase */
   spotsError: boolean;
   kind: Kind | null;
+  /** plante d'un espace partagé en consultation seule */
+  readOnly?: boolean;
   onChanged: () => Promise<void>;
 }) {
+  // une plante ne peut aller que dans les emplacements de son propriétaire
+  const spots = useMemo(
+    () => allSpots.filter((s) => !s.user_id || !plant.user_id || s.user_id === plant.user_id),
+    [allSpots, plant.user_id]
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [applied, setApplied] = useState<string[]>([]);
@@ -125,7 +133,7 @@ export default function Conditions({
             Où est-elle ?
             <select
               value={plant.spot_id ?? ''}
-              disabled={busy}
+              disabled={busy || readOnly}
               onChange={(e) => move(spots.find((s) => s.id === e.target.value) ?? null)}
             >
               <option value="">— Aucun emplacement —</option>
@@ -177,7 +185,7 @@ export default function Conditions({
                       {e.issues.length === 0 ? 'aucun problème détecté' : e.issues.map((i) => i.text.split(':')[0]).join(', ')}
                     </div>
                   </div>
-                  <button className="btn sm" disabled={busy} onClick={() => move(s)}>
+                  <button className="btn sm" disabled={busy || readOnly} onClick={() => move(s)} hidden={readOnly}>
                     Déplacer ici
                   </button>
                 </div>
@@ -206,6 +214,7 @@ export default function Conditions({
               kind={kind}
               done={applied.includes(a.id)}
               busy={busy}
+              readOnly={readOnly}
               onApply={apply}
             />
           ))}
