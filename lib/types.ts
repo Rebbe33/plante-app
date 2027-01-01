@@ -1,5 +1,7 @@
 export type Plant = {
   id: string;
+  /** propriétaire (utile quand un espace est partagé avec toi) */
+  user_id?: string;
   name: string;
   species: string | null;
   room: string | null;
@@ -18,6 +20,7 @@ export type Plant = {
 
 export type Spot = {
   id: string;
+  user_id?: string;
   name: string;
   orientation: string | null; // nord | est | sud | ouest | aucune
   distance: string | null; // vitre | proche | moyen | loin
@@ -45,6 +48,7 @@ export type Task = {
 
 export type Wish = {
   id: string;
+  user_id?: string;
   genus: string;
   name: string;
   owned: boolean;
