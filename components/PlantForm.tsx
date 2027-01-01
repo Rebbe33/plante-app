@@ -8,6 +8,7 @@ import { db, BUCKET, photoUrl } from '@/lib/supabase';
 import { errMsg, loadSpots } from '@/lib/api';
 import { POT_DRAINAGES, POT_MATERIALS, spotSummary } from '@/lib/besoins';
 import { resizeImage } from '@/lib/image';
+import { useAuth } from '@/lib/auth';
 import { identifyPlant } from '@/lib/identify';
 import type { IdentResult } from '@/lib/identify';
 import { CATEGORIES, categorySuggestion, findSuggestion, guessCategory, norm } from '@/lib/species';
@@ -69,7 +70,11 @@ export default function PlantForm({
   const [spotId, setSpotId] = useState(plant?.spot_id ?? '');
   const [potMaterial, setPotMaterial] = useState(plant?.pot_material ?? '');
   const [potDrainage, setPotDrainage] = useState(plant?.pot_drainage ?? '');
-  const [spots, setSpots] = useState<Spot[]>([]);
+  const { session } = useAuth();
+  const [allSpots, setSpots] = useState<Spot[]>([]);
+  // seulement les emplacements de celui à qui appartient la plante (moi, pour une nouvelle plante)
+  const ownerId = plant?.user_id ?? session?.user.id;
+  const spots = useMemo(() => allSpots.filter((s) => !s.user_id || !ownerId || s.user_id === ownerId), [allSpots, ownerId]);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(photoUrl(plant?.photo_path));
   const [cares, setCares] = useState<Record<string, CareState>>(() => initialCares(tasks));
