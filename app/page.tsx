@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import BilanForm from '@/components/BilanForm';
+import OwnerTag from '@/components/OwnerTag';
+import { useAccess } from '@/lib/partage';
 import PlantPhoto from '@/components/PlantPhoto';
 import { CARE_TYPES, dueLabel, fmtDate, isWinter, lateBy, nextDue, today } from '@/lib/care';
 import { errMsg, loadAll, loadSpots, markDone } from '@/lib/api';
@@ -11,6 +13,7 @@ import type { Plant, Spot, Task } from '@/lib/types';
 type Data = { plants: Plant[]; tasks: Task[] };
 
 export default function TodayPage() {
+  const { canEdit } = useAccess();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -142,14 +145,14 @@ export default function TodayPage() {
                     <PlantPhoto path={p.photo_path} alt={p.name} />
                   </Link>
                   <div className="grow">
-                    <div className="name">{p.name}</div>
+                    <div className="name">{p.name} <OwnerTag userId={p.user_id} /></div>
                     <div className="small muted">
                       {p.room ? `${p.room} · ` : ''}
                       {t.last_done ? `dernier : ${fmtDate(t.last_done)}` : 'jamais fait'}
                     </div>
                   </div>
                   {late > 0 && <span className="badge late">{dueLabel(late)}</span>}
-                  {isBilan ? (
+                  {!canEdit(p.user_id) ? null : isBilan ? (
                     <button className="btn primary sm" disabled={busy !== null} onClick={() => setBilanOpen(t.id)}>
                       Faire le bilan
                     </button>
