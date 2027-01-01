@@ -27,6 +27,9 @@ export type Spot = {
   draft: boolean;
   radiator: boolean;
   notes: string | null;
+  /** mesure au luxmètre (facultative, ajoutée par supabase/plantes_lux.sql) */
+  lux?: number | null;
+  lux_date?: string | null;
   created_at: string;
 };
 
