@@ -178,13 +178,49 @@ export const AIR_OPTIONS = [
 ];
 
 /** Lumière estimée de l'emplacement sur l'échelle 0 à 4 (null si la fenêtre n'est pas renseignée). */
-export function lightScore(spot: Pick<Spot, 'orientation' | 'distance' | 'sheer'>): number | null {
+// Repères : lux mesurés -> échelle de lumière 0-4 de l'appli (les seuils des libellés tombent sur 200, 1 000, 2 500 et 10 000 lux).
+const LUX_POINTS: [number, number][] = [
+  [0, 0], [100, 0.3], [200, 0.6], [600, 1.0], [1000, 1.4], [1800, 1.9], [2500, 2.4], [5000, 3.0], [10000, 3.5], [25000, 4],
+];
+
+/** Convertit une mesure en lux en score de lumière (0 à 4). */
+export function luxToScore(lux: number): number {
+  if (lux <= 0) return 0;
+  for (let i = 1; i < LUX_POINTS.length; i++) {
+    const [x1, y1] = LUX_POINTS[i];
+    if (lux <= x1) {
+      const [x0, y0] = LUX_POINTS[i - 1];
+      return Math.round((y0 + ((lux - x0) / (x1 - x0)) * (y1 - y0)) * 10) / 10;
+    }
+  }
+  return 4;
+}
+
+/** Repères affichés dans le formulaire des emplacements. */
+export const LUX_GUIDE: { label: string; range: string }[] = [
+  { label: 'très faible', range: "moins de 200 lux (coin sombre, pièce sans fenêtre)" },
+  { label: 'faible', range: '200 à 1 000 lux' },
+  { label: 'moyenne', range: '1 000 à 2 500 lux' },
+  { label: 'vive (indirecte)', range: '2 500 à 10 000 lux' },
+  { label: 'soleil direct', range: 'plus de 10 000 lux' },
+];
+
+/** Lumière estimée par les paramètres seuls (orientation, distance, voilage), sans la mesure. */
+export function lightEstimate(spot: Pick<Spot, 'orientation' | 'distance' | 'sheer'>): number | null {
   if (!spot.orientation) return null;
   const o = ORIENTATIONS.find((x) => x.value === spot.orientation);
   if (!o) return null;
   const d = spot.orientation === 'aucune' ? 0 : (DISTANCES.find((x) => x.value === spot.distance)?.penalty ?? 0.8);
   const s = o.base - d - (spot.sheer ? 0.6 : 0);
   return Math.min(4, Math.max(0, Math.round(s * 10) / 10));
+}
+
+/** Lumière retenue : la mesure au luxmètre si elle existe, sinon l'estimation par les paramètres. */
+export function lightScore(
+  spot: Pick<Spot, 'orientation' | 'distance' | 'sheer'> & { lux?: number | null }
+): number | null {
+  if (typeof spot.lux === 'number' && spot.lux >= 0) return luxToScore(spot.lux);
+  return lightEstimate(spot);
 }
 
 export function lightLabel(score: number): string {
@@ -211,7 +247,7 @@ export function humidityLabel(h: Humidity): string {
 export function spotSummary(spot: Spot): string {
   const parts: string[] = [];
   const l = lightScore(spot);
-  if (l !== null) parts.push(`lumière ${lightLabel(l)}`);
+  if (l !== null) parts.push(`lumière ${lightLabel(l)}${typeof spot.lux === 'number' ? ` (mesurée : ${spot.lux.toLocaleString('fr-FR')} lux)` : ''}`);
   const t = TEMP_OPTIONS.find((x) => x.value === spot.temp_winter);
   if (t) parts.push(`hiver ${t.value === 'fraiche' ? 'frais' : t.value === 'chaude' ? 'chaud' : 'tempéré'}`);
   const a = AIR_OPTIONS.find((x) => x.value === spot.humidity);
