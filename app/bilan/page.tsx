@@ -1,5 +1,6 @@
 'use client';
 
+import OwnerTag from '@/components/OwnerTag';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CARE_TYPES, HEALTH, addDays, daysBetween, fmtDate, lateBy, today } from '@/lib/care';
@@ -103,7 +104,7 @@ export default function BilanPage() {
       const needs = needsFor(p.species, p.name);
       const ev = evaluateSpot(needs, spot);
       if (ev.worst !== 'alert') continue;
-      const best = rankSpots(needs, spots).find((r) => r.spot.id !== spot.id && r.ev.fit >= ev.fit + 10);
+      const best = rankSpots(needs, spots.filter((x) => !x.user_id || !p.user_id || x.user_id === p.user_id)).find((r) => r.spot.id !== spot.id && r.ev.fit >= ev.fit + 10);
       out.push({
         p,
         spot,
@@ -207,7 +208,7 @@ export default function BilanPage() {
             {badlyPlaced.map(({ p, spot, problems, better }) => (
               <Link href={`/plantes/${p.id}`} className="row" key={p.id}>
                 <div className="grow">
-                  <div className="name">{p.name}</div>
+                  <div className="name">{p.name} <OwnerTag userId={p.user_id} /></div>
                   <div className="small muted">
                     {spot.name} : {problems}
                     {better ? ` · mieux : ${better.name}` : ''}
