@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import BilanForm from '@/components/BilanForm';
+import OwnerTag from '@/components/OwnerTag';
+import { useAccess } from '@/lib/partage';
 import Conditions from '@/components/Conditions';
 import Evolution from '@/components/Evolution';
 import PlantPhoto from '@/components/PlantPhoto';
@@ -14,6 +16,7 @@ import { signLabel } from '@/lib/suivi';
 import type { Log, Plant, Spot, Task } from '@/lib/types';
 
 export default function PlantPage() {
+  const { canEdit } = useAccess();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [plant, setPlant] = useState<Plant | null>(null);
@@ -95,13 +98,15 @@ export default function PlantPage() {
 
       <div className="page-head" style={{ marginTop: 12 }}>
         <div>
-          <h1>{plant.name}</h1>
+          <h1>
+            {plant.name} <OwnerTag userId={plant.user_id} />
+          </h1>
           <p className="sub">
             {[plant.species, plant.room, plant.exposure].filter(Boolean).join(' · ') || 'Aucune info'}
             {plant.archived && ' · archivée'}
           </p>
         </div>
-        <Link href={`/plantes/${plant.id}/modifier`} className="btn sm">Modifier</Link>
+        {canEdit(plant.user_id) && <Link href={`/plantes/${plant.id}/modifier`} className="btn sm">Modifier</Link>}
       </div>
 
       {plant.notes && <div className="card small">{plant.notes}</div>}
@@ -138,7 +143,7 @@ export default function PlantPage() {
         })}
       </div>
 
-      <Conditions plant={plant} tasks={tasks} spots={spots} spotsError={spotsError} kind={kind} onChanged={load} />
+      <Conditions plant={plant} tasks={tasks} spots={spots} spotsError={spotsError} kind={kind} readOnly={!canEdit(plant.user_id)} onChanged={load} />
 
       <h2>Bilan santé</h2>
       {lastBilan && (
@@ -147,7 +152,11 @@ export default function PlantPage() {
           {HEALTH.find((h) => h.value === lastBilan.health)?.label}
         </p>
       )}
-      <BilanForm plant={plant} tasks={tasks} spots={spots} onChanged={load} />
+      {canEdit(plant.user_id) ? (
+        <BilanForm plant={plant} tasks={tasks} spots={spots.filter((s) => !s.user_id || !plant.user_id || s.user_id === plant.user_id)} onChanged={load} />
+      ) : (
+        <p className="small muted">Cet espace t&apos;est partagé en consultation seulement : tu ne peux pas faire de bilan.</p>
+      )}
 
       <Evolution plantId={plant.id} refreshKey={logs[0]?.id ?? ''} />
 
@@ -175,6 +184,7 @@ export default function PlantPage() {
         })}
       </div>
 
+      {canEdit(plant.user_id) && (
       <div className="btn-row" style={{ marginTop: 20 }}>
         <button className="btn" disabled={busy} onClick={() => run(() => setArchived(plant.id, !plant.archived))}>
           {plant.archived ? 'Désarchiver' : 'Archiver'}
@@ -183,6 +193,7 @@ export default function PlantPage() {
           Supprimer
         </button>
       </div>
+      )}
     </>
   );
 }
