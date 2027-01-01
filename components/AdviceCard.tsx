@@ -13,6 +13,7 @@ export default function AdviceCard({
   kind,
   done,
   busy,
+  readOnly = false,
   onApply,
 }: {
   advice: Advice;
@@ -20,6 +21,8 @@ export default function AdviceCard({
   kind: Kind | null;
   done: boolean;
   busy: boolean;
+  /** consultation seulement : pas de bouton « Appliquer » */
+  readOnly?: boolean;
   onApply: (a: Advice) => void;
 }) {
   const changes = advice.actions
@@ -32,7 +35,7 @@ export default function AdviceCard({
         {LEVEL_ICON[advice.level]} {advice.title}
       </div>
       <div className="small">{advice.why}</div>
-      {!done && changes.length > 0 && (
+      {!done && !readOnly && changes.length > 0 && (
         <>
           <ul className="changes">
             {changes.map((c, i) => (
